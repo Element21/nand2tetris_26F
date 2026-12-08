@@ -44,9 +44,7 @@ class Parser:
         "Get the command at a Parser's current index"
 
         if self.current_command_idx < 0:
-            raise AssertionError(
-                "This Parser is uninitialized! Advance to read first command!"
-            )
+            raise AssertionError("This Parser is uninitialized! Advance to read first command!")
 
         return self.commands[self.current_command_idx]
 

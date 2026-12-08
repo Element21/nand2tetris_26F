@@ -1,0 +1,13 @@
+class Main {
+    function void main() {
+        var TwentyFortyEightGame game;
+        // 4 x 4 grid
+        let game = TwentyFortyEightGame.new(4, 4);
+
+        do game.startGame();
+
+        do game.dispose();
+
+        return;
+    }
+}

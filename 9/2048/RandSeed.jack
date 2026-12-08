@@ -1,0 +1,34 @@
+/*
+ * Use a users random keypress to seed the random number generator
+ * https://github.com/SeaRbSg/nand2tetris/blob/master/jf647/09/Snake/RandSeed.jack
+ */
+
+class RandSeed {
+
+    function int getSeed() {
+
+        var int seed;
+        var int key;
+
+        let seed = 0;
+        let key = 0;
+
+        // do Output.printString("press a key to start");
+        do Output.printString("Press a key to seed RNG");
+        do Output.println();
+
+        while(~key) {
+            let seed = seed + 1;
+            if( seed = 32767 ) {
+                let seed = 0;
+            }
+            let key = Keyboard.keyPressed();
+        }
+
+        do Screen.clearScreen();
+
+        return seed;
+
+    }
+
+}

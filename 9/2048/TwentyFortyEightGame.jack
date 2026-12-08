@@ -1,0 +1,747 @@
+class TwentyFortyEightGame {
+    // Static, field vars come first    
+    field int gridSizeRows;
+    field int gridSizeCols;
+
+    static int screenWidthPx;
+    static int screenHeightPx;
+    static int gridLineThicknessPx;
+    field int squareSizeWidthPx;
+    field int squareSizeHeightPx;
+    field int lineSpacingStepX;
+    field int lineSpacingStepY;
+
+    field Array board;
+    field Array tempRow;
+
+    field int currentRow;
+    field int currentCol;
+
+    field int animationDelayMs;
+
+
+    constructor TwentyFortyEightGame new(int newGridSizeRows, int newGridSizeCols) {
+        /* seed the PRNG with non-deterministic user input */
+        do Random.setSeed(RandSeed.getSeed());
+
+        let gridSizeRows = newGridSizeRows;
+        let gridSizeCols = newGridSizeCols;
+
+        // Screen height indexes are zero based, so subtract 1 from values
+        let screenWidthPx = 511;
+        let screenHeightPx = 255;
+        let gridLineThicknessPx = 1;
+
+        // Calculate square sizes for this board size
+        let squareSizeWidthPx = (screenWidthPx / gridSizeCols) - gridLineThicknessPx;
+        let squareSizeHeightPx = (screenHeightPx / gridSizeRows) - gridLineThicknessPx;
+
+        // Calculate line spacing fo rthis board size
+        let lineSpacingStepX = squareSizeWidthPx + gridLineThicknessPx;
+        let lineSpacingStepY = squareSizeHeightPx + gridLineThicknessPx;
+
+        // Create an empty array for each row of length cols
+        let board = Array.new(newGridSizeRows);
+
+        let animationDelayMs = 50;
+
+        // // Init board 2D Array explicitly
+        let currentRow = 0;
+        while (currentRow < gridSizeRows) {
+            // For each row, create an empty row of length col
+            let board[currentRow] = Array.new(gridSizeCols);
+            
+            // Init all cells in this row to 0
+            let currentCol = 0;
+            while (currentCol < gridSizeCols) {
+                let tempRow = board[currentRow];
+                let tempRow[currentCol] = 0;
+
+                let currentCol = currentCol + 1;
+            }
+
+            let currentRow = currentRow + 1;
+        }
+
+        do Screen.clearScreen();
+        // Draw lines (only done once)
+        do drawLines();
+
+        return this; // Constructor always returns this
+    }
+
+    method void drawLines() {
+        /* Draw the gridlines for the current board as configured by the instance vars */
+        var int linePosX;
+        var int linePosY;
+        var int currentLine;
+        
+        // // Vertical lines
+        // Horizontal line spacing
+        let linePosX = lineSpacingStepX;
+
+        let currentLine = 0;
+        while (currentLine < (gridSizeCols - 1)) {
+            do Screen.drawLine(linePosX, 0, linePosX, screenHeightPx);
+            // Increment spacing posititon
+            let linePosX = linePosX + lineSpacingStepX;
+
+            let currentLine = currentLine + 1;
+        }
+
+        // // Horizontal lines
+        // Vertical line spacing
+        let linePosY = lineSpacingStepY;
+
+        let currentLine = 0;
+        while (currentLine < (gridSizeRows - 1)) {
+            do Screen.drawLine(0, linePosY, screenWidthPx, linePosY);
+            // Increment spacing posititon
+            let linePosY = linePosY + lineSpacingStepY;
+
+            let currentLine = currentLine + 1;
+        }
+
+        return;
+    }
+
+    method Array getRandomFreeSpace() {
+        /* Finds all of the free spaces on the current board and return the coordinates of a random one */
+        var Array outputPosition;
+        var Array freePositions;
+        var int freeCount;
+        var int randomIdx;
+
+        let outputPosition = Array.new(2);
+        let freePositions = Array.new((gridSizeCols * gridSizeRows) * 2); // Up to 2x all positions on the board (stored in x, y order)
+        let freeCount = 0;
+
+        let currentRow = 0;
+        while (currentRow < gridSizeRows) {
+            let tempRow = board[currentRow];
+
+            let currentCol = 0;
+            while (currentCol < gridSizeCols) {
+                if (tempRow[currentCol] = 0) {
+                    // At each free position, append the coordinates to freePositions in x,y order [x1 ,y1, x2, y2]
+                    let freePositions[freeCount * 2] = currentCol;
+                    let freePositions[(freeCount * 2) + 1] = currentRow;
+
+                    let freeCount = freeCount + 1;
+                }
+
+                let currentCol = currentCol + 1;
+            }
+
+            let currentRow = currentRow + 1;
+        }
+
+        if (freeCount > 0) {
+            let randomIdx = Random.randRange(freeCount - 1);
+            let outputPosition[0] = freePositions[randomIdx * 2];
+            let outputPosition[1] = freePositions[(randomIdx * 2) + 1];
+        } else {
+            let outputPosition[0] = -1;
+            let outputPosition[1] = -1;
+        }
+
+        // Arrays are on the heap so need to be freed
+        do freePositions.dispose();
+        return outputPosition;
+    }
+
+    method boolean endGame(boolean winner) {
+        /* Triggers the endgame screen sequence, users can quit or retry the game
+         * Return true if user plays again, false to quit
+         */
+        var char key;
+        var int choice;
+        var String titleMsg;
+        var String promptMsg;
+        var int centerXPx;
+        var int centerYPx;
+        var int centerCharRow;
+        var int lenTextCols;
+        var int boxHalfWidthPx;
+        var int boxHalfHeightPx;
+        var int rectX1;
+        var int rectY1;
+        var int rectX2;
+        var int rectY2;
+
+        if (winner) {
+            let titleMsg = "YOU WIN";
+        } else {
+            let titleMsg = "GAME OVER";
+        }
+        let promptMsg = "Try Again? (y/n)";
+
+        // Compute screen center and text/box dimensions dynamically from screenWidthPx and screenHeightPx
+        let centerXPx = screenWidthPx / 2;
+        let centerYPx = screenHeightPx / 2;
+        let centerCharRow = centerYPx / 11; // Output glyphs are 11 px tall
+
+        if (titleMsg.length() > promptMsg.length()) {
+            let lenTextCols = titleMsg.length();
+        } else {
+            let lenTextCols = promptMsg.length();
+        }
+
+        let boxHalfWidthPx = (lenTextCols * 4) + 16; // Glyphs are 8 px wide, half a char for each char for centering + 16 char padding
+        let boxHalfHeightPx = 24;                    // 3 character rows (33 px) + 15 char padding = 48px full box
+
+        let rectX1 = centerXPx - boxHalfWidthPx;
+        let rectY1 = centerYPx - boxHalfHeightPx;
+        let rectX2 = centerXPx + boxHalfWidthPx;
+        let rectY2 = centerYPx + boxHalfHeightPx;
+
+        // Draw a compact centered banner box without clearing the board behind it
+        do Screen.setColor(false);
+        do Screen.drawRectangle(rectX1, rectY1, rectX2, rectY2);
+        // Set back to black for text
+        do Screen.setColor(true);
+
+        // Center each line using the same (centerXPx - (len * 4)) / 8 formula as drawBoard()
+        do Output.moveCursor(centerCharRow - 1, (centerXPx - (titleMsg.length() * 4)) / 8);
+        do Output.printString(titleMsg);
+
+        do Output.moveCursor(centerCharRow + 1, (centerXPx - (promptMsg.length() * 4)) / 8);
+        do Output.printString(promptMsg);
+
+        // Wait for any held key to be released before reading choice
+        while (~(Keyboard.keyPressed() = 0)) {
+        }
+
+        let choice = 0;
+        while (choice = 0) {
+            let key = Keyboard.keyPressed();
+            if (key = 89) {
+                let choice = 1; // y: retry
+            }
+            if (key = 78) {
+                let choice = 2; // n: quit
+            }
+        }
+
+        while (~(Keyboard.keyPressed() = 0)) {
+        }
+
+        if (choice = 1) {
+            // Reset board to 0s and start fresh
+            let currentRow = 0;
+            while (currentRow < gridSizeRows) {
+                let tempRow = board[currentRow];
+
+                let currentCol = 0;
+                while (currentCol < gridSizeCols) {
+                    let tempRow[currentCol] = 0;
+                    let currentCol = currentCol + 1;
+                }
+                
+                let currentRow = currentRow + 1;
+            }
+
+            do Screen.clearScreen();
+            do drawLines();
+            do spawnNewNumbers(2, true);
+            do drawBoard();
+
+            return true;
+        }
+
+        return false;
+    }
+
+    method Array spawnNewNumbers(int amount, boolean isFirstTurn) {
+        /* Modifies instance var board
+         * If isfirstTurn is true, Spawn in two 2s or 4s at random locations
+         * else, spawns in 'amount' of new numbers in random locations
+         */
+        var int spawnValue;
+        var Array freeBoardPos;
+        var int freeBoardColIdx;
+        var int freeBoardRowIdx;
+        var int spawnValueRNG;
+        var int firstTurnRNG;
+
+        if (isFirstTurn) {
+            // If first turn, Spawn in two 2s or 4s at random locations
+            // Dont care about what amount is passed in
+            let amount = 2;
+
+            // Randomize if two 2's or two 4's spawn initially
+            let firstTurnRNG = Random.randRange(1);
+            if (firstTurnRNG = 0) { let spawnValue = 2; } else { let spawnValue = 4; }
+        }
+
+        while (~(amount = 0)) {
+            /* 
+             * Get a random spawn value according to 2048 probabilities:
+             * Value of 2 tiles appear 90% of the time, value of 4 tiles appear 10% of the time
+             */
+
+            if (~(isFirstTurn)) {
+                // Pick a number between 0-9 (10 values)
+                let spawnValueRNG = Random.randRange(9);
+                if (spawnValueRNG = 0) {
+                    // If we get a chosen one of the 10 values, spawn a 4 tile (10%)
+                    let spawnValue = 4;
+                } else {
+                    // Else, If we get any of the 9 other values, spawn a 2 tile (90%)
+                    let spawnValue = 2;
+                }
+            }
+
+            // Get a random free space per spawn
+            let freeBoardPos = getRandomFreeSpace();
+            let freeBoardColIdx = freeBoardPos[0];
+            let freeBoardRowIdx = freeBoardPos[1];
+
+            // Arrays are on the heap so need to be freed
+            do freeBoardPos.dispose();
+
+            // If board has no free spaces, skip spawning. Game state validity will be checked in the main startGame loop after
+            if (freeBoardColIdx = -1) {
+                return board;
+            }
+            
+            // Write the generated tile to the board
+            let tempRow = board[freeBoardRowIdx];
+            let tempRow[freeBoardColIdx] = spawnValue;
+
+            let amount = amount - 1;
+        }
+
+        return board;
+    }
+
+    method void drawBoard() {
+        var int rectX1;
+        var int rectY1;
+        var int rectX2;
+        var int rectY2;
+        var int centerXPx;
+        var int centerYPx;
+        var String tileString;
+        var int cursorX;
+        var int cursorY;
+
+        // Fix stack overflow, only allocate memory for a string once and reuse it
+        let tileString = String.new(4); // Max "2048"
+
+        let currentRow = 0;
+        while (currentRow < gridSizeRows) {
+            let tempRow = board[currentRow];
+
+            let currentCol = 0;
+            while (currentCol < gridSizeCols) {
+                /* Clear board
+                 * Draw a white rectangle over each cell, avoiding grid lines
+                 */
+                
+                let rectX1 = (currentCol * lineSpacingStepX) + gridLineThicknessPx;
+                let rectY1 = (currentRow * lineSpacingStepY) + gridLineThicknessPx;
+                let rectX2 = rectX1 + squareSizeWidthPx - gridLineThicknessPx;
+                let rectY2 = rectY1 + squareSizeHeightPx - gridLineThicknessPx;
+                
+                do Screen.setColor(false);
+                do Screen.drawRectangle(rectX1, rectY1, rectX2, rectY2);
+                do Screen.setColor(true);
+
+                // // Draw current board
+                // Get screen space coordinates for this cell
+                let centerXPx = (currentCol * lineSpacingStepX) + (squareSizeWidthPx / 2);
+                let centerYPx = (currentRow * lineSpacingStepY) + (squareSizeHeightPx / 2);
+
+                // Get length of the value of this tile for centering on the character grid
+                do tileString.setInt(tempRow[currentCol]);
+
+                // Convert to character grid positions (each printed glyph is 8x11 px)
+                // - digits * 4: Each digit needs to be half the width of a char to the left to be centered
+                let cursorX = (centerXPx - (tileString.length() * 4)) / 8; // Glpyhs are 8 pixels wide
+                let cursorY = (centerYPx - 5) / 11; // 11 pixels tall (-5 is close to half a char height)
+
+                // Print cell value
+                do Output.moveCursor(cursorY, cursorX);
+
+                if (tempRow[currentCol] = 0) {
+                    // Print space char in empty cells instead of "0"
+                    do Output.printChar(32);
+                } else {
+                    do Output.printInt(tempRow[currentCol]);
+                }
+                
+                let currentCol = currentCol + 1;
+            }
+
+            let currentRow = currentRow + 1;
+        }
+
+        // Strings are technically arrays of chars so live in heap
+        // Needs to be manually freed
+        do tileString.dispose();
+        return;
+    }
+
+    method boolean hasPossibleMove() {
+        /* Checks if the current instance's board has a possible next move */
+        var int currentVal;
+        var Array nextRow;
+
+        let currentRow = 0;
+        while (currentRow < gridSizeRows) {
+            let tempRow = board[currentRow];
+
+            let currentCol = 0;
+            while (currentCol < gridSizeCols) {
+                let currentVal = tempRow[currentCol];
+
+                if (currentVal = 0) {
+                    return true;
+                }
+
+                // Check horizontal neighbor (right)
+                if (currentCol < (gridSizeCols - 1)) {
+                    if (tempRow[currentCol + 1] = currentVal) {
+                        return true;
+                    }
+                }
+
+                // Check vertical neighbor (down)
+                if (currentRow < (gridSizeRows - 1)) {
+                    let nextRow = board[currentRow + 1];
+                    if (nextRow[currentCol] = currentVal) {
+                        return true;
+                    }
+                }
+
+                let currentCol = currentCol + 1;
+            }
+
+            let currentRow = currentRow + 1;
+        }
+
+        return false;
+    }
+
+    method boolean hasWin() {
+        /* Checks if the current instance's board has a win state (2048 tile in any cell) */
+        var int currentVal;
+
+        let currentRow = 0;
+        while (currentRow < gridSizeRows) {
+            let tempRow = board[currentRow];
+
+            let currentCol = 0;
+            while (currentCol < gridSizeCols) {
+                let currentVal = tempRow[currentCol];
+
+                if (currentVal = 2048) {
+                    return true;
+                }
+
+                let currentCol = currentCol + 1;
+            }
+
+            let currentRow = currentRow + 1;
+        }
+
+        return false;
+    }
+
+    method Array createMergedArray() {
+        /* Returns a boolean array tracking tiles merged in one move 
+         * Tiles that have merged once cannot merge again
+         */
+        var Array merged;
+        var int i;
+        var int total;
+
+        let total = gridSizeRows * gridSizeCols;
+        let merged = Array.new(total);
+        let i = 0;
+        while (i < total) {
+            let merged[i] = false;
+            let i = i + 1;
+        }
+
+        return merged;
+    }
+
+    method boolean stepCell(Array srcRow, int srcCol, Array dstRow, int dstCol, Array merged, int srcMergedIdx, int dstMergedIdx) {
+        /* Moves the cell in (srcCol, srcRow) into a neighboring cell (dstCol, dstRow) 
+         * merged array tracks if this tile has already merged and cannot merge again
+         */
+        var int val;
+        var int nextVal;
+
+        // If src tile is empty, do nothing
+        let val = srcRow[srcCol];
+        if (val = 0) {
+            return false;
+        }
+
+        // If (dstCol, dstRow) is empty, move there
+        let nextVal = dstRow[dstCol];
+        if (nextVal = 0) {
+            // Move the actual tile value to (dstCol, dstRow)
+            // clear the src tile (srcCol, srcRow)
+            let dstRow[dstCol] = val;
+            let srcRow[srcCol] = 0;
+
+            // Move the merged flag to the dest tile
+            // clear the src tile flag
+            let merged[dstMergedIdx] = merged[srcMergedIdx];
+            let merged[srcMergedIdx] = false;
+            return true;
+        }
+
+        // If neighboring value is the same (can merge these)
+        if (nextVal = val) {
+            if (~(merged[srcMergedIdx])) {
+                if (~(merged[dstMergedIdx])) {
+                    // AND these tiles aren't already merged this move
+                    // Merge them (add), set the merged flag at (dstCol, dstRow) and clear the source tile
+                    let dstRow[dstCol] = val + nextVal;
+                    let srcRow[srcCol] = 0;
+                    let merged[dstMergedIdx] = true;
+                    let merged[srcMergedIdx] = false;
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    method void moveHorizontal(int dir) {
+        /* Slides and merges tiles horizontally step-by-step: dir = -1 (left), 1 (right) */
+        var Array merged;
+        var boolean moved;
+        var int remaining;
+        var int nextCol;
+        var int rowOffset;
+
+        let merged = createMergedArray();
+        let moved = true;
+
+        while (moved) {
+            // Set moved to false by default
+            // The board has not been changed this movement
+            let moved = false;
+            let currentRow = 0;
+            while (currentRow < gridSizeRows) {
+                let tempRow = board[currentRow];
+                let rowOffset = currentRow * gridSizeCols;
+
+                // Moving Left 
+                if (dir = -1) {
+                    // Start at second col as we walk right and check left neighbor
+                    // We want to move the rightmost filled tile first and leave a space for its neighbor behind it
+                    let currentCol = 1;
+                } else {
+                    // Moving Right
+
+                    // Start at the second to last col; walk left and check right neighbor
+                    // Moves the leftmost filled tile first
+                    let currentCol = gridSizeCols - 2;
+                }
+
+                let remaining = gridSizeCols - 1;
+                while (remaining > 0) {
+                    let nextCol = currentCol + dir;
+                    if (stepCell(tempRow, currentCol, tempRow, nextCol, merged, rowOffset + currentCol, rowOffset + nextCol)) {
+                        // If there is a moved or merged cell, mark the board to be redrawn
+                        let moved = true;
+                    }
+
+                    // dir = -1: walk right (currentCol + 1)
+                    // dir = 1: walk left
+                    let currentCol = currentCol - dir;
+
+                    let remaining = remaining - 1;
+                }
+
+                let currentRow = currentRow + 1;
+            }
+
+            if (moved) {
+                do drawBoard();
+                if (animationDelayMs > 0) {
+                    do Sys.wait(animationDelayMs);
+                }
+            }
+        }
+
+        // Arrays are on the heap so need to be freed
+        do merged.dispose();
+        return;
+    }
+
+    method void moveVertical(int dir) {
+        /* Slides and merges tiles vertically step-by-step: dir = -1 (up), 1 (down) */
+        var Array merged;
+        var Array nextRow;
+        var boolean moved;
+        var int remaining;
+        var int nextRowIdx;
+
+        let merged = createMergedArray();
+        let moved = true;
+
+        while (moved) {
+            // Set moved to false by default
+            // The board has not been changed this movement
+            let moved = false;
+            let currentCol = 0;
+            while (currentCol < gridSizeCols) {
+                // Moving Up
+                if (dir = -1) {
+                    // Start at second row as we walk down and check upper neighbor
+                    // We want to move the topmost filled tile first and leave a space for its neighbor below it
+                    let currentRow = 1;
+                } else {
+                    // Moving Down
+
+                    // Start at the second to last row; walk up and check lower neighbor
+                    // Moves the bottommost filled tile first
+                    let currentRow = gridSizeRows - 2;
+                }
+
+                let remaining = gridSizeRows - 1;
+                while (remaining > 0) {
+                    let nextRowIdx = currentRow + dir;
+                    let tempRow = board[currentRow];
+                    let nextRow = board[nextRowIdx];
+
+                    if (stepCell(tempRow, currentCol, nextRow, currentCol, merged, (currentRow * gridSizeCols) + currentCol, (nextRowIdx * gridSizeCols) + currentCol)) {
+                        // If there is a moved or merged cell, mark the board to be redrawn
+                        let moved = true;
+                    }
+
+                    // dir = -1: walk down (currentRow + 1)
+                    // dir = 1: walk up
+                    let currentRow = currentRow - dir;
+
+                    let remaining = remaining - 1;
+                }
+
+                let currentCol = currentCol + 1;
+            }
+
+            if (moved) {
+                do drawBoard();
+                do Sys.wait(animationDelayMs);
+            }
+        }
+
+        do merged.dispose();
+        return;
+    }
+
+    method void moveUp() {
+        do moveVertical(-1);
+
+        return;
+    }
+
+    method void moveDown() {
+        do moveVertical(1);
+        
+        return;
+    }
+
+    method void moveLeft() {
+        do moveHorizontal(-1);
+        
+        return;
+    }
+
+    method void moveRight() {
+        do moveHorizontal(1);
+        
+        return;
+    }
+
+    method void startGame() {
+        /* Main game loop: handles key presses and changing game state */
+        var char key;  // the key currently pressed by the user
+        var boolean exit;
+        var boolean moved;
+        let exit = false;
+
+        // Spawn inital tiles
+        do spawnNewNumbers(2, true);
+
+        // Initial draw
+        do drawLines();
+        do drawBoard();
+
+        // SquareGame main loop
+        while (~exit) {
+            // waits for a key to be pressed
+            while (key = 0) {
+                let key = Keyboard.keyPressed();
+            }
+
+            let moved = false;
+
+            // The respective move method will draw the board as we need to after each step of movement
+            if (key = 81)  { let exit = true; }                           // q key
+            if (key = 131) { do moveUp();    let moved = true; }          // up arrow
+            if (key = 133) { do moveDown();  let moved = true; }          // down arrow
+            if (key = 130) { do moveLeft();  let moved = true; }          // left arrow
+            if (key = 132) { do moveRight(); let moved = true; }          // right arrow
+
+            // waits for the key to be released
+            // do nothing, no spamming actions!
+            while (~(key = 0)) {
+                let key = Keyboard.keyPressed();
+            }
+
+            // If a movement key is pressed
+            // (something happened to the game state)
+            if (moved) {
+                // Spawn a new tile after the move animation completes and draw it
+                do spawnNewNumbers(1, false);
+                do drawBoard();
+
+                // After spawning, check for win or a natural endgame
+                if (hasWin()) {
+                    // Run endgame with winner = true if won
+                    if (~(endGame(true))) {
+                        // endGame returns false if user quits
+                        let exit = true;
+                    }
+                } else {
+                    if (~(hasPossibleMove())) {
+                        // Otherwise, you lose
+                        if (~(endGame(false))) {
+                            let exit = true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return;
+    }
+
+    method void dispose() {
+        let currentRow = 0;
+
+        while (currentRow < gridSizeRows) {
+            // Dealloc each inner array as just deallocatiing the outer array will leave dangling arrays?
+            let tempRow = board[currentRow];
+            do tempRow.dispose();
+
+            let currentRow = currentRow + 1;
+        }
+        
+        // Dealloc outer array
+        do board.dispose();
+        do Memory.deAlloc(this);
+
+        return;
+    }
+}
